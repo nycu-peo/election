@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>委員會選舉</title>
+<meta name="claude:search" content="委員會選舉的現場計票工具。輸入各委員會票數後，自動依名額、校區與職級等條件判定當選人，標出需抽籤的同票、超過擔任上限需放棄的老師與遞補人選。白底表單風格，分為計票、結果、規則、名單四個分頁。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clerical, like a well-kept tally sheet
+   IDEA: the paper ballot and its red 當選 stamp
+   PICTURE: the live result cards with checks per committee
+   COLOUR/TYPE: white paper, ink, red stamp, ballot blue, amber for 待處理; Noto Sans TC
+   LAYOUT: tabs 計票 / 結果 / 規則 / 名單, one column on phone, grid of cards wider */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14161a);--card:light-dark(#f6f7f9,#1d2026);--ink:light-dark(#1a1d22,#eceef1);--mut:light-dark(#69707a,#9aa1ab);--line:light-dark(#e2e5ea,#2c3038);--red:light-dark(#d23a2f,#ff6b5e);--redbg:light-dark(#fdecea,#3a1f1d);--blue:light-dark(#2b5cab,#8db4ff);--bluebg:light-dark(#e8eef9,#1f2a3d);--amb:light-dark(#9a6200,#f0b44c);--ambbg:light-dark(#fff4dd,#3a2f1a);--grn:light-dark(#1f7a4a,#6fd39b);--grnbg:light-dark(#e6f5ec,#1a3326)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px) 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,textarea,select{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px}
+button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:22px 0 10px;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.05;margin:0;font-weight:900;flex:1 1 auto}
+.note{font-size:13px;color:var(--mut)}
+nav{display:flex;gap:6px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;font-weight:700;font-size:17px;background:transparent;color:var(--mut);padding:0 6px}
+nav button[aria-selected=true]{color:var(--ink);background:var(--card)}
+nav b{display:inline-block;min-width:20px;font-size:12px;line-height:20px;border-radius:10px;background:var(--amb);color:var(--bg);margin-left:4px;vertical-align:2px}
+section[hidden],nav b[hidden]{display:none}
+h2{font-size:20px;margin:22px 0 10px}
+.roomb{min-height:38px;font-size:14px;display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.roomb i{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.roomb.on i{background:var(--grn)}.roomb.off i{background:var(--amb)}.roomb.err i{background:var(--red)}
+body.proj header,body.proj nav,body.proj .hh,body.proj .lt,body.proj .exp,body.proj .mini,body.proj .rd{display:none!important}
+body.proj .wrap{max-width:none;padding:16px 2vw}
+body.proj #conf{pointer-events:none}
+body.proj .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}
+body.proj .card h3{font-size:22px}body.proj .row{font-size:19px;grid-template-columns:1.6em auto minmax(16px,1fr) auto}
+#projX{display:none;position:fixed;right:12px;top:12px;z-index:20;opacity:.5}body.proj #projX{display:block}#projX:hover{opacity:1}
+</style>
+<div class="wrap">
+<header><h1>委員會選舉</h1><span class="note" id="sampleNote">目前是 115 年名單＋測試票數</span><button id="room" class="roomb"><i></i><span>單機模式</span></button><button id="projB" class="roomb">投影</button></header>
+<nav role="tablist">
+  <button role="tab" data-tab="vote">計票</button>
+  <button role="tab" data-tab="res">結果<b id="pend" hidden></b></button>
+  <button role="tab" data-tab="xl">表格</button>
+  <button role="tab" data-tab="rule">規則</button>
+  <button role="tab" data-tab="set">名單</button>
+</nav>
+
+<style>
+.alert{background:var(--ambbg);border-radius:14px;padding:14px 16px;margin-top:16px}
+.alert h3{margin:0 0 8px;font-size:18px;color:var(--amb)}
+.alert.bad{background:var(--redbg)}.alert.bad h3{color:var(--red)}
+.ok{background:var(--grnbg);border-radius:14px;padding:12px 16px;margin-top:16px;font-weight:700;color:var(--grn)}
+.cf{padding:10px 0;border-top:1px solid color-mix(in srgb,var(--amb) 30%,transparent)}
+.cf:first-of-type{border-top:0}
+.cf b{font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{min-height:40px;font-size:15px;background:var(--bg)}
+.chip.off{background:var(--redbg);color:var(--red);border-color:var(--red);text-decoration:line-through}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border-radius:14px;padding:14px 14px 8px}
+.card h3{margin:0;font-size:18px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 span{font-size:14px;color:var(--mut);font-weight:500;white-space:nowrap;flex:none}
+.card h3 .cn{flex:1 1 0;font-size:18px;color:inherit;font-weight:700;white-space:normal}
+.card.bad{background:var(--redbg);box-shadow:inset 0 0 0 2px var(--red)}
+.card.wait{box-shadow:inset 0 0 0 2px var(--amb)}
+.rd{margin:6px 0 4px;font-size:14px}
+.rd summary{cursor:pointer;color:var(--mut);min-height:32px;display:inline-flex;align-items:center}
+.card.bad .rd summary{color:var(--red);font-weight:700}
+.rd ul{margin:0 0 6px;padding:0;list-style:none}.rd li{padding:2px 0}
+.rd li.y{color:var(--grn)}.rd li.n{color:var(--red);font-weight:700}
+.warn{color:var(--red);font-weight:700;margin:6px 0;font-size:15px}
+.hh{display:flex;align-items:center;gap:10px;margin-top:26px}.hh h2{margin:0}.hh button{min-height:36px;font-size:14px}
+.lt td:first-child{white-space:nowrap}
+.lotb{min-height:52px;font-size:17px;font-weight:700;padding:0 22px;border:2px dashed var(--amb);background:var(--bg)}
+.act-lot{color:var(--amb);border:2px dashed var(--amb);background:var(--bg)}
+.tq{margin-top:4px}
+.exp{background:var(--card);border-radius:14px;padding:6px 18px 16px;margin-top:26px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px}.exp h2{margin:14px 0 4px}.exp p{margin:0}
+.lotd{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:17px}.lotd button{min-height:36px;font-size:14px}
+#who td:first-child,#who+thead th:first-child{white-space:nowrap;width:1%}
+.chk{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 6px}
+.ck{font-size:13px;line-height:1;padding:5px 8px;border-radius:6px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.ck.y{color:var(--grn);background:var(--grnbg)}.ck.n{color:var(--red);background:var(--redbg);font-weight:700}
+.row{display:grid;grid-template-columns:1.6em auto minmax(16px,1fr) auto 4.4em;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.dots{border-bottom:2px dotted var(--line);align-self:center;margin-top:.5em}
+.row:first-of-type{border-top:0}
+.rk{color:var(--mut);font-size:14px;text-align:right}
+.n{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.n b{font-weight:500;padding:2px 6px;margin-left:-6px;border-radius:5px}
+.el .n b{background:light-dark(#ffe680,#5c4b0e);font-weight:700}
+.ex .n b{font-weight:700}
+.ie .n b{color:var(--mut)}
+.vt{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.tag{font-size:13px;font-weight:700;line-height:1;padding:5px 9px;border-radius:999px;white-space:nowrap}
+.t-fill{color:var(--blue);background:var(--bluebg)}
+.t-off{color:var(--mut);background:var(--line)}
+.t-over{color:#fff;background:var(--red)}
+.t-ex{color:var(--ink);background:var(--line)}
+.t-g{color:var(--grn);background:var(--grnbg)}
+.t-lot{color:var(--amb);background:var(--ambbg)}
+.t-tie{color:var(--bg);background:var(--amb)}
+.dec .n b{text-decoration:line-through;color:var(--mut)}
+.mini{min-height:34px;font-size:13px;padding:0;width:100%;font-weight:700}
+.act-dec{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.act-res{color:var(--blue);background:var(--bluebg);border-color:transparent}
+.more summary{cursor:pointer;min-height:40px;display:flex;align-items:center;justify-content:center;list-style:none;color:var(--mut);border-top:1px solid var(--line)}
+.more summary::-webkit-details-marker{display:none}
+.more summary svg{transition:transform .2s}
+.more[open] summary svg{transform:rotate(180deg)}
+.more[open] summary{order:2}
+.more{display:flex;flex-direction:column}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:500}
+td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.over{color:var(--red)}
+.sub{color:var(--mut);font-size:14px}
+.bar2{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+@media(max-width:600px){table{font-size:14px}}
+</style>
+<section id="res" hidden>
+  <div id="conf"></div>
+  <div class="cards" id="cards"></div>
+  <div class="hh"><h2>當選名單（依委員會）</h2><button data-copy="c">複製</button><span class="note" id="msg-c"></span></div>
+  <table class="lt"><thead><tr><th>委員會</th><th>當選</th></tr></thead><tbody id="byc"></tbody></table>
+  <div class="hh"><h2>當選名單（依老師）</h2><button data-copy="t">複製</button><span class="note" id="msg-t"></span></div>
+  <table class="lt"><thead><tr><th>老師</th><th>擔任委員會</th><th style="text-align:right;white-space:nowrap">計入</th></tr></thead><tbody id="who"></tbody></table>
+  <div class="exp"><div><h2>匯出留存</h2><p class="note">一個 Excel 檔，內含：最終結果、得票數、依老師。</p></div><div class="bar2"><button class="pri" id="expX">匯出 Excel</button><span class="note" id="expMsg"></span></div></div>
+</section>
+
+<style>
+.cpick{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px}
+.cpick button{flex:none;font-size:15px}
+.cpick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.quick{display:flex;gap:8px;margin:10px 0 4px}
+.quick input{flex:1}
+.log{font-size:14px;color:var(--red);min-height:22px}
+.info{font-size:14px;color:var(--mut);margin-top:4px}
+.vhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:6px 0 12px}
+.vhead .info{margin:0;padding-left:1.2em;font-size:15px;color:var(--mut)}.vhead .info li{margin:2px 0}.vhead .info b{color:var(--ink)}
+.vhead button{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center}
+.tally{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px;margin-top:4px}
+.tl{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.tl b{flex:1;font-weight:700;font-size:17px}
+.tl.z{background:var(--bg)}.tl.z b{color:var(--mut);font-weight:500}
+.tl input{width:3.4em;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;font-size:18px;padding:6px 2px;-moz-appearance:textfield}
+.tl input::-webkit-inner-spin-button{-webkit-appearance:none}
+.tl button{width:44px;padding:0;font-size:20px}
+</style>
+<section id="vote" hidden>
+  <div class="cpick" id="cpick"></div>
+  <div class="vhead"><ul class="info" id="vinfo"></ul><button type="button" id="undo" disabled aria-label="復原上一次" title="復原上一次"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg></button></div>
+  <div class="tally" id="tally"></div>
+</section>
+
+<style>
+#xl{width:calc(100vw - 2*max(2vw,10px));margin-left:calc(50% - 50vw + max(2vw,10px))}
+.xw{overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:10px;height:calc(100vh - 150px);min-height:360px}
+.xl{border-collapse:separate;border-spacing:0}
+.xl thead th{position:sticky;z-index:3;height:46px;max-height:46px;padding:0 8px;line-height:1.2;box-shadow:inset 0 -1px var(--line),0 1px var(--card)}
+.xl thead tr:nth-child(1) th{top:0;box-shadow:inset 0 -1px var(--line),0 -6px var(--card)}
+.xl thead th.cm,.xl thead th.lab{z-index:4}
+.xl{border-collapse:collapse;font-size:15px;width:max-content}
+.xl th,.xl td{border:solid var(--line);border-width:0 1px 1px 0;padding:8px 8px;text-align:center;white-space:nowrap;min-width:78px;height:46px;vertical-align:middle}
+.xl thead th{background:var(--card);font-weight:500}
+.xl thead tr:nth-child(2) th{font-weight:700;font-size:15px}
+.xl .cm{position:sticky;left:0;border-left:0;background:var(--bg);text-align:left;white-space:normal;width:150px;min-width:150px;max-width:150px;font-weight:700;z-index:2;font-size:14px}
+.xl .lab{position:sticky;left:150px;z-index:2;background:var(--bg)}
+.xl tr.vr .lab,.xl thead .lab{background:var(--card)}
+.xl thead .cm{background:var(--card)}
+.xl .lab{color:var(--mut);min-width:52px;width:52px}
+.xl tr.vr td{background:var(--card)}
+.xl tr.gs td{box-shadow:inset 0 2px var(--ink)}
+.xl td.ex{color:var(--mut);font-size:12px}
+.xl td.na{background:linear-gradient(to top right,transparent calc(50% - 1px),var(--line) 50%,transparent calc(50% + 1px))!important}
+.xl td.V{background:light-dark(#ffe680,#5c4b0e)!important;font-weight:900}
+.xl td.tie{background:var(--ambbg)!important;color:var(--amb);font-weight:700}
+.xl td:has(input){padding:3px}
+.xl input{display:block;width:72px;margin:0 auto;min-height:40px;padding:2px;text-align:center;font-size:17px;border:0;border-radius:6px;background:transparent;font-weight:700;-moz-appearance:textfield}
+.xl input::-webkit-inner-spin-button,.xl input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.xl input:hover{background:var(--bg)}
+.xl .jd{text-align:left;white-space:normal;min-width:130px;font-weight:700}
+.xl .jd.y{color:var(--grn)}.xl .jd.n{color:var(--red);background:var(--redbg)}
+.xl .it{background:var(--ambbg);text-align:left;white-space:normal;min-width:170px;font-size:13px}
+.xl td.over{color:#fff;background:var(--red);font-weight:700}
+</style>
+<section id="xl" hidden>
+  <p class="note" style="margin:12px 0 0;padding-left:max(2vw,4px)">灰色列可直接打票數，按 Tab 跳下一格。</p>
+  <div class="xw"><table class="xl" id="xlt"></table></div>
+</section>
+
+<style>
+.gen{background:var(--card);border-radius:14px;padding:6px 18px 14px;margin-top:16px}
+.gen ol{margin:8px 0 0;padding-left:1.4em}.gen li{margin:6px 0}
+.lim{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.lim input{width:4.2em;text-align:center}
+.rc{background:var(--card);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.rh{display:flex;gap:8px}.rh input{flex:1;font-weight:700}
+.rl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px}
+.rl input[type=number]{width:4em;text-align:center;padding:10px 4px}
+.rl label{display:flex;align-items:center;gap:6px;min-height:36px}
+.rl input[type=checkbox]{width:20px;height:20px;min-height:0}
+.lb{font-size:13px;color:var(--mut);width:100%;margin-bottom:-4px}
+.cond{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 10px 10px}
+.ch{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ch b{flex:none;font-size:14px;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 8px}
+.ch .sen{flex:1;font-size:17px;font-weight:700;line-height:1.35}
+.rm{min-height:36px;width:40px;padding:0;color:var(--red);border-color:transparent;background:transparent;flex:none;display:grid;place-items:center}
+.rm:hover{background:var(--redbg)}
+.cs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cs{font-size:14px;color:var(--mut)}.cs select,.cs input{font-size:14px;min-height:34px;padding:4px 6px;border-radius:8px}
+.xchip{min-height:40px}
+.hd{font-size:13px;color:var(--mut)}.hd summary{cursor:pointer;min-height:32px;display:inline-flex;align-items:center}.hd p{margin:0 0 4px}
+.box{background:var(--card);border-radius:14px;padding:4px 16px 16px;margin-top:18px}
+.box h2{margin-top:14px}
+.box p{margin:0 0 8px}
+.gh{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.gh button{min-height:36px;font-size:14px}
+.xchip{font-size:15px;padding:0 10px}
+.danger{color:var(--red);border-color:var(--red)}
+.tt td{padding:5px 4px}.tt input,.tt select{padding:8px 6px;width:100%}
+.tt input[type=checkbox]{width:22px;height:22px;min-height:0}
+textarea{width:100%;min-height:110px}
+</style>
+<section id="rule" hidden>
+  <div class="gen">
+    <div class="gh"><h2>通用規則</h2><button id="reset115">回復 115 年設定</button></div>
+    <ol>
+      <li>每位老師擔任委員會總數不超過 <span class="lim"><input type="number" id="max" min="1" max="20"> 個</span>；教評會（規則裡沒勾「算入上限」）與當然委員不計。</li>
+      <li>各委員會依票數由高到低排；不具資格者（如兼行政、非交大校區、副教授以下）不列入。</li>
+      <li>依序取人：會超過「至多」條件的人跳過；為了滿足「至少」條件，名額會保留給下一位符合者（標「保障名額」），被跳過的人標「保障順延」。</li>
+      <li>同票爭最後名額時現場抽籤；已擔任滿上限的老師不參加抽籤。抽中者一樣要符合條件。</li>
+      <li>超過上限的老師，現場詢問要放棄哪一項，由下一順位遞補；遞補者也要符合條件，若遞補者又超額，再詢問一次。</li>
+    </ol>
+  </div>
+  <h2>各委員會條件</h2>
+  <div class="cards" id="rlist"></div>
+  <div class="bar2"><button id="addC">＋ 新增委員會</button></div>
+</section>
+
+<section id="set" hidden>
+  <h2>老師名單</h2>
+  <div class="scroll"><table class="tt"><thead><tr><th>姓名</th><th>校區</th><th>職級</th><th>兼行政</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <div class="bar2"><button id="addT">＋ 新增老師</button></div>
+  <div class="box">
+    <h2>一次貼上名單</h2>
+    <p class="note">一行一位老師，貼上後會新增到上面的名單；已經有的名字會更新校區、職級、兼行政。</p>
+    <textarea id="bulk" placeholder="姓名 校區 職級 行政（沒兼行政就不寫）&#10;例：林小明 交大 副教授 行政&#10;　　王大同 陽明 助理教授"></textarea>
+    <div class="bar2"><button class="pri" id="bulkGo">加入／更新名單</button><span class="note" id="bmsg"></span></div>
+  </div>
+  <div class="box">
+    <h2>整份資料</h2>
+    <p class="note">資料只存在這台裝置的這個瀏覽器裡。</p>
+    <div class="bar2"><button id="loadS">載入 115 年名單＋測試票數</button><button id="clrV">只清除票數</button><button class="danger" id="clr">清除全部</button></div>
+  </div>
+</section>
+</div>
+<style>
+dialog.dl{border:0;border-radius:16px;padding:22px 22px 16px;max-width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog.dl::backdrop{background:rgba(0,0,0,.45)}
+dialog.dl h3{margin:0 0 8px;font-size:20px}
+dialog.dl p{margin:0 0 18px;color:var(--mut)}
+dialog.dl .bar2{justify-content:flex-end}
+dialog.dl .warnb{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+</style>
+<dialog id="rdlg" class="dl" aria-labelledby="rT"><h3 id="rT">雲端同步</h3>
+<p id="rInfo">多台手機、電腦輸入同一個場次代碼，就會看到同一份資料、即時同步。</p>
+<div id="rOff"><input id="rCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="場次代碼（6 碼英數字）" maxlength="6" style="width:100%;margin-bottom:10px">
+<div class="bar2" style="justify-content:flex-start"><button class="pri" id="rJoin">加入場次</button><button id="rNew">用目前資料建立新場次</button></div></div>
+<div id="rOn" hidden><p>目前場次：<b id="rCur" style="font-size:22px;letter-spacing:.08em;color:var(--ink)"></b></p><div class="bar2" style="justify-content:flex-start"><button id="rLeave">離開，回到單機模式</button></div></div>
+<p id="rMsg" style="color:var(--red);margin:10px 0 0;min-height:1.4em"></p>
+<div class="bar2"><button id="rClose">關閉</button></div></dialog>
+<button id="projX" aria-label="離開投影">離開投影 ✕</button>
+<dialog id="dlg" class="dl" aria-labelledby="dlgT"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="bar2"><button id="dlgN">取消</button><button id="dlgY" class="warnb"></button></div></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='cmte-tally-v2';
+function ask(t,p,ok){const d=$('#dlg');$('#dlgT').textContent=t;$('#dlgP').textContent=p;$('#dlgY').textContent=ok;
+  return new Promise(res=>{const done=v=>{d.close();res(v)};$('#dlgY').onclick=()=>done(true);$('#dlgN').onclick=()=>done(false);d.oncancel=e=>{e.preventDefault();done(false)};
+    try{d.showModal()}catch(e){d.setAttribute('open','')}$('#dlgN').focus()})}
+const RANKS=['教授','副教授','助理教授','講師'],CAMPS=['交大','陽明'];
+const VALS={camp:CAMPS,rank:[...RANKS,'副教授以上'],adm:['是']};
+let S,cur,undo=[];
+
+function sample(){
+  const tr=[['廖威彰','交大','教授'],['林昭光','陽明','教授'],['王志全','交大','教授'],['黃杉楹','交大','副教授'],['巫慧萍','交大','副教授'],['藍于青','陽明','副教授'],['詹益欣','交大','副教授',1],['張振興','交大','副教授'],['陳忠強','交大','副教授'],['鄭智仁','交大','副教授'],['游鳳芸','交大','副教授',1],['陳厚諭','陽明','副教授',1],['李建毅','交大','助理教授'],['魏豐閔','陽明','助理教授',1],['伍啟萌','交大','講師'],['黃中興','陽明','講師'],['江竹偉','交大','助理教授',1],['何胤樓','交大','講師',1]];
+  const R=(k,a,v,n)=>({k,a,v,n:n||1});
+  const C=[
+    ['體育教育中心教師評審委員會',6,['游鳳芸'],[R('only','rank','副教授以上'),R('min','camp','交大'),R('min','camp','陽明'),R('max','rank','副教授',2)],false],
+    ['體育教育中心課程委員會',4,['游鳳芸','陳厚諭'],[R('min','camp','交大'),R('min','camp','陽明')]],
+    ['運動代表隊評選委員會',5,['游鳳芸','陳厚諭'],[]],
+    ['教練評選委員會',3,['游鳳芸'],[]],
+    ['運動場地管理委員會',4,['游鳳芸','陳厚諭'],[]],
+    ['交大體育學刊編輯委員會',4,['游鳳芸'],[]],
+    ['行政職員評選委員',1,[],[R('excl','adm','是')]],
+    ['百川學士學位學程與運動績優學生術科能力檢定小組',4,['游鳳芸'],[R('only','camp','交大')]]];
+  const V=[
+    {黃杉楹:15,王志全:13,巫慧萍:11,廖威彰:10,張振興:9,陳忠強:8,藍于青:5,林昭光:4,鄭智仁:2},
+    {張振興:9,黃杉楹:8,藍于青:5,李建毅:4,伍啟萌:2},
+    {張振興:12,巫慧萍:10,伍啟萌:8,江竹偉:7,何胤樓:5,李建毅:2},
+    {張振興:9,李建毅:7,魏豐閔:6,黃中興:2},
+    {張振興:8,巫慧萍:7,黃中興:5,江竹偉:4},
+    {王志全:10,李建毅:8,巫慧萍:6,伍啟萌:6,鄭智仁:6,黃杉楹:3},
+    {詹益欣:7,陳忠強:5,黃中興:3},
+    {巫慧萍:9,廖威彰:8,藍于青:6,林昭光:5,黃杉楹:5,何胤樓:4}];
+  const s={v:2,max:3,sample:true,teachers:tr.map(t=>({n:t[0],camp:t[1],rank:t[2],adm:!!t[3]})),
+    committees:C.map((c,i)=>({id:'c'+i,name:c[0],total:c[1],incl:true,inclEx:false,cap:c[4]!==false,ex:c[2],rules:c[3]})),votes:{},declined:[],lots:{}};
+  V.forEach((v,i)=>s.votes['c'+i]=v);
+  return s;
+}
+function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S||!S.committees)S=sample();S.lots=S.lots||{};cur=S.committees[0]?.id}
+/* ===== 雲端同步（Firebase Firestore）=====
+   在 Firebase 主控台「專案設定 → 一般 → 你的應用程式」複製 firebaseConfig，貼在下面取代 null。 */
+const FIREBASE_CONFIG={
+  apiKey: "AIzaSyAOO_TchNAt24_ebjXpu-oN_Amyt4Ukv00",
+  authDomain: "nycu-sport-election.firebaseapp.com",
+  projectId: "nycu-sport-election",
+  storageBucket: "nycu-sport-election.firebasestorage.app",
+  messagingSenderId: "362220803177",
+  appId: "1:362220803177:web:cc3b0617c39d9fb5143ef8"
+};
+const FBV='10.14.1';
+let ON=null,remoteJS='',remoteVotes={};
+const stateOf=()=>{const o={...S};delete o.votes;return o};
+function save(){if(ON)return sync();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function netErr(e){console.error(e);roomUI('err')}
+function sync(){if(!ON||!ON.ready)return;
+  const js=JSON.stringify(stateOf());
+  if(js!==remoteJS){remoteJS=js;ON.ref.set({json:js,at:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).catch(netErr)}
+  new Set([...Object.keys(S.votes),...Object.keys(remoteVotes)]).forEach(c=>{const a=S.votes[c]||{},b=remoteVotes[c]||{},u={};
+    new Set([...Object.keys(a),...Object.keys(b)]).forEach(n=>{if((a[n]||0)!==(b[n]||0))u[n]=a[n]||0});
+    if(Object.keys(u).length){remoteVotes[c]={...b,...u};ON.ref.collection('votes').doc(c).set({n:u},{merge:true}).catch(netErr)}})}
+function loadJS(src){return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+async function loadFB(){if(window.firebase&&firebase.firestore)return;await loadJS(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);await loadJS(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore-compat.js`)}
+function roomUI(st){const b=$('#room');b.className='roomb'+(ON?' '+(st||'on'):'');
+  b.querySelector('span').textContent=!ON?'單機模式':st==='err'?`場次 ${ON.code}・連線錯誤`:st==='off'?`場次 ${ON.code}・離線中`:st==='wait'?`場次 ${ON.code}・連線中…`:`場次 ${ON.code}`;
+  $('#rOff').hidden=!!ON;$('#rOn').hidden=!ON;if(ON)$('#rCur').textContent=ON.code;
+  if(!FIREBASE_CONFIG){$('#rInfo').textContent='尚未設定雲端資料庫：需要在 index.html 填入 Firebase 設定（見使用說明）。';$('#rJoin').disabled=$('#rNew').disabled=true}}
+function leave(keep){if(ON){ON.u1&&ON.u1();ON.u2&&ON.u2()}ON=null;remoteJS='';remoteVotes={};if(!keep){try{localStorage.removeItem(KEY+'-room')}catch(e){}S=null;load();undo=[];render()}roomUI()}
+async function join(code,create){
+  if(!FIREBASE_CONFIG)throw'尚未設定雲端資料庫';
+  await loadFB();if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+  const ref=firebase.firestore().collection('elections').doc(code),snap=await ref.get();
+  if(create&&snap.exists)throw'這個代碼已經有人使用，請換一個';
+  if(!create&&!snap.exists)throw'找不到這個場次，請確認代碼';
+  leave(true);
+  if(create){S.sample=false;remoteJS=JSON.stringify(stateOf());remoteVotes=JSON.parse(JSON.stringify(S.votes));
+    await ref.set({json:remoteJS,at:firebase.firestore.FieldValue.serverTimestamp()});
+    await Promise.all(Object.keys(S.votes).map(c=>ref.collection('votes').doc(c).set({n:S.votes[c]})))}
+  ON={code,ref,ready:false,gotS:false,gotV:false};undo=[];roomUI('wait');
+  const ready=()=>{if(ON.gotS&&ON.gotV&&!ON.ready){ON.ready=true;render()}};
+  ON.u1=ref.onSnapshot({includeMetadataChanges:true},d=>{if(!ON)return;roomUI(d.metadata.fromCache?'off':'on');
+    const js=d.exists?d.data().json:null;if(js&&js!==remoteJS){remoteJS=js;const v=S.votes;S=JSON.parse(js);S.votes=v||{};S.lots=S.lots||{};render()}ON.gotS=true;ready()},netErr);
+  ON.u2=ref.collection('votes').onSnapshot(q=>{if(!ON)return;remoteVotes={};q.forEach(d=>remoteVotes[d.id]={...(d.data().n||{})});
+    S.votes=JSON.parse(JSON.stringify(remoteVotes));ON.gotV=true;if(ON.ready)renderLive();else ready()},netErr);
+  try{localStorage.setItem(KEY+'-room',code)}catch(e){}
+}
+function renderLive(){$('#sampleNote').hidden=!S.sample;renderRes();renderVote();renderXl()}
+function changed(){S.sample=false;save();render()}
+
+const T=n=>S.teachers.find(t=>t.n===n)||{n,camp:'',rank:'',adm:false};
+const ord=n=>{const i=S.teachers.findIndex(t=>t.n===n);return i<0?999:i};
+const match=(t,r)=>r.a==='name'?t.n===r.v:r.a==='camp'?t.camp===r.v:r.a==='rank'?(r.v==='副教授以上'?t.rank==='教授'||t.rank==='副教授':t.rank===r.v):!!t.adm;
+const what=r=>r.a==='name'?r.v:r.a==='adm'?'兼行政職務':r.a==='camp'?r.v+'校區':r.v;
+const plain=r=>r.k==='min'?`${what(r)}至少 ${r.n} 名`:r.k==='max'?`${what(r)}最多 ${r.n} 名`:r.k==='only'?`只限${what(r)}`:`排除${what(r)}`;
+const rlab=r=>r.k==='min'?`${what(r)}至少 ${r.n} 名`:r.k==='max'?`${what(r)}至多 ${r.n} 名`:r.k==='only'?`只限${what(r)}`:`排除${what(r)}`;
+const elig=(c,n)=>!c.ex.includes(n)&&c.rules.every(r=>r.k==='only'?match(T(n),r):r.k==='excl'?!match(T(n),r):true);
+const seatsOf=c=>c.incl?Math.max(0,c.total-c.ex.length):c.total;
+
+function one(c,capO){
+  const v=S.votes[c.id]||{},N=seatsOf(c),lots=S.lots[c.id]||[];
+  const li=n=>{const i=lots.indexOf(n);return i<0?99:i};
+  const capd=n=>c.cap&&(capO[n]||0)>=S.max?1:0;
+  const dec=new Set(S.declined.filter(d=>d.c===c.id).map(d=>d.t));
+  const voted=Object.keys(v).filter(n=>v[n]>0);
+  const list=voted.filter(n=>elig(c,n)).sort((a,b)=>v[b]-v[a]||li(a)-li(b)||capd(a)-capd(b)||ord(a)-ord(b));
+  const inel=voted.filter(n=>!elig(c,n)).sort((a,b)=>v[b]-v[a]||ord(a)-ord(b));
+  const exN=r=>c.inclEx?c.ex.filter(n=>match(T(n),r)).length:0;
+  const cn=(arr,r)=>arr.filter(n=>match(T(n),r)).length,cnt=(arr,r)=>cn(arr,r)+exN(r);
+  const mins=c.rules.filter(r=>r.k==='min'),maxs=c.rules.filter(r=>r.k==='max');
+  const greedy=pool=>{const P=[],why={};pool.forEach((x,i)=>{
+    if(P.length>=N){why[x]='full';return}
+    const nx=[...P,x],mx=maxs.find(r=>match(T(x),r)&&cnt(nx,r)>r.n);
+    if(mx){why[x]=what(mx)+'已滿';return}
+    const later=pool.slice(i+1);let need=0,blk=null;
+    mins.forEach(r=>{const e=Math.min(Math.max(0,r.n-cnt(nx,r)),cn(later,r));need+=e;if(e>0&&!match(T(x),r))blk=r});
+    if(need>N-nx.length){why[x]='讓'+what(blk||mins[0])+'保障';return}
+    P.push(x)});return{P,why}};
+  const pool=list.filter(n=>!dec.has(n));
+  const g=greedy(pool),base=greedy(list),el=new Set(g.P);
+  const fill=new Set(g.P.filter(n=>!base.P.includes(n)));
+  const guard=new Set();let sk=null;
+  pool.forEach(n=>{const w=g.why[n];if(w&&w[0]==='讓')sk=w.slice(1,-2);else if(sk&&el.has(n)&&mins.some(r=>what(r)===sk&&match(T(n),r)))guard.add(n)});
+  const valid=A=>maxs.every(r=>cnt(A,r)<=r.n)&&mins.every(r=>cnt(A,r)>=Math.min(r.n,cnt(g.P,r)));
+  const tie=new Set();
+  pool.forEach(x=>{if(g.why[x]!=='full')return;g.P.forEach(y=>{if(v[y]===v[x]&&li(y)===li(x)&&capd(y)===capd(x)&&valid(g.P.filter(z=>z!==y).concat(x))){tie.add(x);tie.add(y)}})});
+  const groups={};tie.forEach(n=>(groups[v[n]]=groups[v[n]]||[]).push(n));
+  const ties=Object.entries(groups).map(([vv,m])=>({v:+vv,m:m.sort((a,b)=>ord(a)-ord(b)),k:m.filter(n=>el.has(n)).length,out:pool.filter(n=>v[n]==vv&&capd(n)&&!el.has(n))}));
+  const capOut=new Set(pool.filter(n=>capd(n)&&!el.has(n)&&g.P.some(y=>v[y]===v[n])));
+  const checks=c.rules.filter(r=>r.k==='min'||r.k==='max').map(r=>{const k=cnt(g.P,r);return{r,k,ok:r.k==='min'?k>=r.n:k<=r.n}});
+  const pendSeats=ties.reduce((a,x)=>a+x.k,0);tie.forEach(n=>el.delete(n));
+  return{c,v,N,list,inel,dec,el,fill,guard,why:g.why,ties,tie,capOut,checks,lots,pendSeats};
+}
+function compute(){
+  let cnt={},prev={},sig='',R=[];
+  for(let it=0;it<8;it++){
+    R=S.committees.map(c=>{const o={};for(const n in cnt)o[n]=cnt[n]-(c.cap&&prev[c.id]?.has(n)?1:0);return one(c,o)});
+    const nc={};R.forEach(r=>r.c.cap&&r.el.forEach(n=>nc[n]=(nc[n]||0)+1));
+    const s=JSON.stringify(R.map(r=>[...r.el]));prev=Object.fromEntries(R.map(r=>[r.c.id,r.el]));cnt=nc;if(s===sig)break;sig=s;
+  }
+  const by={},exBy={};R.forEach(r=>{r.el.forEach(n=>(by[n]=by[n]||[]).push(r.c));r.c.ex.forEach(n=>(exBy[n]=exBy[n]||[]).push(r.c))});
+  return{R,by,exBy,capN:cnt};
+}
+function toggleDec(t,c){const i=S.declined.findIndex(d=>d.t===t&&d.c===c);if(i>=0)S.declined.splice(i,1);else S.declined.push({t,c});save();render()}
+function toggleLot(t,c){const l=S.lots[c]=S.lots[c]||[];const i=l.indexOf(t);if(i>=0)l.splice(i,1);else l.push(t);if(!l.length)delete S.lots[c];save();render()}
+
+function renderRes(){
+  const{R,by,capN}=compute();
+  const over=Object.keys(capN).filter(n=>capN[n]>S.max).sort((a,b)=>ord(a)-ord(b));
+  const decBy={};S.declined.forEach(d=>(decBy[d.t]=decBy[d.t]||[]).push(d.c));
+  const circ=i=>'①②③④⑤⑥⑦⑧⑨'[i]||'';
+  let h='',pend=0;
+  const lotR=R.filter(r=>r.ties.length||r.lots.length);
+  if(lotR.length){const open=lotR.some(r=>r.ties.length);pend+=lotR.filter(r=>r.ties.length).length;
+    h+=`<div class="alert"><h3>${open?'需現場抽籤':'抽籤紀錄'}</h3>${lotR.map(r=>{
+      const t=r.ties.map(g=>`<div class="tq">下面 ${g.m.length} 位抽出 ${g.k} 位，點選抽中的老師：</div><div class="chips">${g.m.map(n=>`<button class="lotb" data-lot="${esc(n)}" data-c="${r.c.id}">${esc(n)}</button>`).join('')}</div>${g.out.length?`<div class="note" style="margin-top:6px">已滿 ${S.max} 項不參加抽籤：${g.out.map(esc).join('、')}</div>`:''}`).join('');
+      const done=r.lots.length?`<div class="lotd">抽中 <b>${r.lots.map(esc).join('、')}</b><button data-lotclr="${r.c.id}">取消</button></div>`:'';
+      return`<div class="cf"><b>${esc(r.c.name)}</b>${done}${t}</div>`}).join('')}</div>`}
+  if(over.length){pend+=over.length;
+    h+=`<div class="alert bad"><h3>超額</h3>${over.map(t=>{
+      const all=[...by[t].filter(c=>c.cap).map(c=>c.id),...(decBy[t]||[])];
+      return`<div class="cf"><b>${esc(t)}</b> 目前擔任 ${capN[t]} 個，需放棄 ${capN[t]-S.max} 個，請點選欲放棄的委員會，會自動遞補<div class="chips">${all.map(id=>{const c=S.committees.find(x=>x.id===id);if(!c)return'';const off=(decBy[t]||[]).includes(id);return`<button class="chip${off?' off':''}" data-t="${esc(t)}" data-c="${id}">${esc(c.name)}</button>`}).join('')}</div></div>`}).join('')}</div>`}
+  const bad=R.filter(r=>r.checks.some(k=>!k.ok)||(r.el.size+r.pendSeats<r.N&&r.list.length));
+  if(bad.length){pend+=bad.length;
+    h+=`<div class="alert bad"><h3>條件或名額未達成</h3>${bad.map(r=>`<div class="cf"><b>${esc(r.c.name)}</b> ${[...r.checks.filter(k=>!k.ok).map(k=>esc(rlab(k.r))+`（目前 ${k.k}）`),...(r.el.size+r.pendSeats<r.N?[`只選出 ${r.el.size}／${r.N} 名，符合資格的候選人不足`]:[])].join('；')}</div>`).join('')}</div>`}
+  if(!pend)h+=`<div class="ok">全部檢查通過：名額、各委員會條件、每人 ${S.max} 個以內</div>`;
+  $('#conf').innerHTML=h;
+  $('#pend').hidden=!pend;$('#pend').textContent=pend;
+  $('#cards').innerHTML=R.map(r=>{
+    const show=r.N+3+r.dec.size;
+    const exRows=r.c.ex.map(n=>`<div class="row ex"><span class="rk"></span><span class="n"><b>${esc(n)}</b><span class="tag t-ex">當然</span></span><span class="dots"></span><span class="vt">—</span><span></span></div>`).join('');
+    const row=(t,i)=>{
+      const el=r.el.has(t),d=r.dec.has(t),ov=el&&r.c.cap&&capN[t]>S.max,w=r.why[t];
+      const tags=(r.fill.has(t)?'<span class="tag t-fill">遞補</span>':'')+(r.guard.has(t)&&!r.fill.has(t)?'<span class="tag t-g">保障名額</span>':'')+(el&&r.lots.includes(t)?'<span class="tag t-lot">抽中</span>':'')+(r.tie.has(t)?'<span class="tag t-tie">待抽籤</span>':'')+(r.capOut.has(t)&&!r.tie.has(t)?`<span class="tag t-off">已滿${S.max}項</span>`:'')+(d?'<span class="tag t-off">放棄</span>':'')+(ov?'<span class="tag t-over">超額</span>':'')+(!el&&!d&&w&&w!=='full'?`<span class="tag t-off" title="${esc(w)}">${w[0]==='讓'?'保障順延':esc(w)}</span>`:'');
+      const btn=r.tie.has(t)?`<button class="mini act-lot" data-lot="${esc(t)}" data-c="${r.c.id}">抽中</button>`:el?`<button class="mini act-dec" data-t="${esc(t)}" data-c="${r.c.id}">放棄</button>`:d?`<button class="mini act-res" data-t="${esc(t)}" data-c="${r.c.id}">恢復</button>`:'<span></span>';
+      return`<div class="row${el?' el':''}${d?' dec':''}"><span class="rk">${i+1}</span><span class="n"><b>${esc(t)}</b>${tags}</span><span class="dots"></span><span class="vt">${r.v[t]} 票</span>${btn}</div>`};
+    const ie=t=>`<div class="row ie"><span class="rk"></span><span class="n"><b>${esc(t)}</b><span class="tag t-off">不具資格</span></span><span class="dots"></span><span class="vt">${r.v[t]} 票</span><span></span></div>`;
+    const head=r.list.slice(0,show).map(row).join(''),rest=r.list.slice(show).map((t,i)=>row(t,i+show)).join('')+r.inel.map(ie).join('');
+    const nrest=r.list.length-Math.min(show,r.list.length)+r.inel.length;
+    const fails=r.checks.filter(k=>!k.ok),short=r.list.length&&r.el.size+r.pendSeats<r.N;
+    const ck=(r.c.rules.length?`<details class="rd"${fails.length?' open':''}><summary>${fails.length?'條件未達成':`條件 ${r.c.rules.length} 項`}</summary><ul>${r.c.rules.map(x=>{const k=r.checks.find(k=>k.r===x);return`<li class="${k?(k.ok?'y':'n'):''}">${k?(k.ok?'✓':'✗'):'・'} ${esc(rlab(x))}${k?`（目前 ${k.k}）`:''}</li>`}).join('')}</ul></details>`:'')+(short?`<p class="warn">只選出 ${r.el.size}／${r.N} 名，候選人不足</p>`:'');
+    return`<div class="card${fails.length||short?' bad':r.pendSeats?' wait':''}"><h3><span class="cn">${esc(r.c.name)}</span><span>選 ${r.N} 名${r.c.ex.length?`＋當然 ${r.c.ex.length}`:''}</span></h3>${ck}${exRows}${head||'<p class="note">尚無票數</p>'}${nrest?`<details class="more"><summary aria-label="展開其餘 ${nrest} 人"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary><div>${rest}</div></details>`:''}</div>`;
+  }).join('')||'<p class="note">請先到「規則」新增委員會</p>';
+  const exBy={};S.committees.forEach(c=>c.ex.forEach(n=>(exBy[n]=exBy[n]||[]).push(c)));
+  const ts=S.teachers.map(t=>t.n).filter(n=>by[n]||exBy[n]);
+  $('#who').innerHTML=ts.map(t=>{const parts=[...(by[t]||[]).map(c=>esc(c.name)+(c.cap?'':'<span class="sub">（不計）</span>')),...(exBy[t]||[]).map(c=>esc(c.name)+'<span class="sub">（當然）</span>')];
+    return`<tr><td>${esc(t)}</td><td>${parts.join('、')}</td><td class="num${(capN[t]||0)>S.max?' over':''}">${capN[t]||0}</td></tr>`}).join('')||'<tr><td colspan="3" class="note">尚無當選</td></tr>';
+  $('#byc').innerHTML=R.map(r=>`<tr><td style="white-space:normal">${esc(r.c.name)}</td><td>${[...r.c.ex.map(n=>esc(n)+'<span class="sub">（當然）</span>'),...[...r.el].map(n=>esc(n)+(r.fill.has(n)?'<span class="sub">（遞補）</span>':r.lots.includes(n)?'<span class="sub">（抽籤）</span>':'')),...(r.tie.size?[`<span class="over">待抽籤：${[...r.tie].map(esc).join('、')}</span>`]:[])].join('、')||'—'}</td></tr>`).join('');
+}
+
+function renderVote(){const fa=document.activeElement,fk=fa&&fa.closest&&fa.closest('#tally')?fa.dataset.t:null;
+  if(!S.committees.find(c=>c.id===cur))cur=S.committees[0]?.id;
+  const c=S.committees.find(x=>x.id===cur);
+  $('#cpick').innerHTML=S.committees.map(c=>`<button data-id="${c.id}" aria-pressed="${c.id===cur}">${esc(c.name)}</button>`).join('');
+  if(!c){$('#tally').innerHTML='<p class="note">請先到「規則」新增委員會</p>';$('#vinfo').innerHTML='';return}
+  const ok=S.teachers.filter(t=>elig(c,t.n)).map(t=>t.n);
+  const no=S.teachers.filter(t=>!c.ex.includes(t.n)&&!elig(c,t.n)).map(t=>t.n);
+  $('#vinfo').innerHTML=`<li>選出 <b>${seatsOf(c)}</b> 名</li>${c.ex.length?`<li>當然委員：${c.ex.map(esc).join('、')}</li>`:''}${no.length?`<li>不具資格：${no.map(esc).join('、')}</li>`:''}`;
+  const v=S.votes[cur]||{};
+  $('#tally').innerHTML=ok.map(t=>`<div class="tl${v[t]?'':' z'}"><b>${esc(t)}</b><button data-d="-1" data-t="${esc(t)}" aria-label="${esc(t)} 減一票">−</button><input type="number" min="0" inputmode="numeric" value="${v[t]||0}" data-t="${esc(t)}" aria-label="${esc(t)} 票數"><button data-d="1" data-t="${esc(t)}" aria-label="${esc(t)} 加一票">＋</button></div>`).join('');
+  $('#undo').disabled=!undo.length;
+  if(fk){const el=document.querySelector(`#tally input[data-t="${CSS.escape(fk)}"]`);if(el)el.focus()}
+}
+function setVote(c,t,x){const v=S.votes[c]=S.votes[c]||{};v[t]=Math.max(0,x|0);if(!v[t])delete v[t];delete S.lots[c]}
+function addVote(c,t,d){const c0=(S.votes[c]||{})[t]||0;if(c0+d<0)return;setVote(c,t,c0+d);
+  if(ON&&ON.ready){(remoteVotes[c]=remoteVotes[c]||{})[t]=c0+d;ON.ref.collection('votes').doc(c).set({n:{[t]:firebase.firestore.FieldValue.increment(d)}},{merge:true}).catch(netErr)}}
+
+function optList(a,v){return(a==='name'?S.teachers.map(t=>t.n):VALS[a]).map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('')}
+function renderRule(){
+  $('#max').value=S.max;
+  $('#rlist').innerHTML=S.committees.map(c=>`<div class="rc" data-id="${c.id}">
+    <div class="rh"><input value="${esc(c.name)}" data-f="name" aria-label="委員會名稱"><button data-del="${c.id}" aria-label="刪除委員會">✕</button></div>
+    <div class="rl"><label>共 <input type="number" min="1" max="30" value="${c.total}" data-f="total"> 名</label><label><input type="checkbox" data-f="incl"${c.incl?' checked':''}>含當然委員</label><b>→ 選出 ${seatsOf(c)} 名</b></div>
+    <div class="rl"><span class="lb">當然委員（不必投票）</span>${c.ex.map(n=>`<button class="xchip" data-rmex="${esc(n)}" aria-label="移除 ${esc(n)}">${esc(n)} ✕</button>`).join('')}<select data-f="addex" aria-label="加入當然委員"><option value="">＋ 加入</option>${S.teachers.filter(t=>!c.ex.includes(t.n)).map(t=>`<option>${esc(t.n)}</option>`).join('')}</select></div>
+    <div class="rl"><span class="lb">條件（${c.rules.length ? c.rules.length+' 項' : '無'}）</span>${c.rules.map((r,i)=>`<div class="cond" data-i="${i}"><div class="ch"><b>${i+1}</b><span class="sen">${esc(plain(r))}</span><button class="rm" data-rmr="${i}" aria-label="刪除條件 ${i+1}" title="刪除這個條件"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div><div class="cs"><select data-r="k" aria-label="條件類型"><option value="min"${r.k==='min'?' selected':''}>至少</option><option value="max"${r.k==='max'?' selected':''}>至多</option><option value="only"${r.k==='only'?' selected':''}>只限</option><option value="excl"${r.k==='excl'?' selected':''}>排除</option></select><select data-r="a" aria-label="對象"><option value="camp"${r.a==='camp'?' selected':''}>校區</option><option value="rank"${r.a==='rank'?' selected':''}>職級</option><option value="adm"${r.a==='adm'?' selected':''}>兼行政職務</option><option value="name"${r.a==='name'?' selected':''}>指定老師</option></select>${r.a==='adm'?'':`<select data-r="v" aria-label="值">${optList(r.a,r.v)}</select>`}${r.k==='min'||r.k==='max'?`<input type="number" min="0" max="30" value="${r.n}" data-r="n" aria-label="人數" style="width:3.4em;text-align:center"> 名`:''}</div></div>`).join('')}<button data-addr="1">＋ 新增條件</button></div>
+    <div class="rl"><label><input type="checkbox" data-f="cap"${c.cap?' checked':''}>這個委員會算入每人 ${S.max} 項上限</label></div>
+    <div class="rl"><label><input type="checkbox" data-f="inclEx"${c.inclEx?' checked':''}>檢查「至少／至多」時，當然委員也算進人數</label><details class="hd"><summary>說明</summary><p>不勾：只算投票選出的人。勾選：當然委員也算進「至少／至多」的人數。</p>${c.ex.length?`<p>例：${esc(c.ex[0])}是${esc(T(c.ex[0]).rank)}、${esc(T(c.ex[0]).camp)}校區。</p>`:''}</details></div>
+  </div>`).join('');
+}
+function renderSet(){
+  $('#tbody').innerHTML=S.teachers.map((t,i)=>`<tr data-i="${i}"><td><input value="${esc(t.n)}" data-f="n" aria-label="姓名"></td><td><select data-f="camp" aria-label="校區">${CAMPS.map(x=>`<option${x===t.camp?' selected':''}>${x}</option>`).join('')}</select></td><td><select data-f="rank" aria-label="職級">${RANKS.map(x=>`<option${x===t.rank?' selected':''}>${x}</option>`).join('')}</select></td><td><input type="checkbox" data-f="adm"${t.adm?' checked':''} aria-label="兼行政職務"></td><td><button data-delt="${i}" aria-label="刪除 ${esc(t.n)}">✕</button></td></tr>`).join('');
+}
+function stickXl(){const th=$('#xlt').tHead;if(!th||!th.offsetHeight)return;let y=0;[...th.rows].forEach(tr=>{[...tr.cells].forEach(c=>c.style.top=Math.floor(y)+'px');y+=tr.getBoundingClientRect().height})}
+addEventListener('resize',stickXl);
+function renderXl(){
+  const{R,capN}=compute(),TS=S.teachers,a=document.activeElement,key=a&&a.dataset?a.dataset.xk:null;
+  const why=(c,n)=>{const r=c.rules.find(r=>r.k==='only'?!match(T(n),r):r.k==='excl'&&match(T(n),r));return!r?'':r.k==='excl'?(r.a==='name'?'排除':what(r)):r.a==='camp'?'非'+r.v+'校區':r.a==='name'?'不在指定':''};
+  let h=`<thead><tr><th class="cm">教師所屬校區</th><th class="lab"></th>${TS.map(t=>`<th>${esc(t.camp)}</th>`).join('')}<th rowspan="3">人數</th><th rowspan="3">判定結果</th><th rowspan="3">應判定項目</th></tr><tr><th class="cm"></th><th class="lab"></th>${TS.map(t=>`<th>${esc(t.n)}</th>`).join('')}</tr><tr><th class="cm">職級</th><th class="lab"></th>${TS.map(t=>`<th>${esc(t.rank)}</th>`).join('')}</tr></thead><tbody>`;
+  R.forEach(r=>{const c=r.c,cell=(n,f)=>c.ex.includes(n)?'<td class="ex">當然委員</td>':!elig(c,n)?(w=>w?`<td class="ex">${esc(w)}</td>`:'<td class="na"></td>')(why(c,n)):f(n);
+    const fails=r.checks.filter(k=>!k.ok),short=r.list.length&&r.el.size+r.pendSeats<r.N;
+    const jd=fails.length||short?[...fails.map(k=>esc(rlab(k.r))+' 未達成'),...(short?['人數不足']:[])].join('<br>'):r.pendSeats?'待抽籤':(r.list.length?'✓ 符合':'');
+    const items=[...c.rules.map(rlab),`總人數應為 ${r.N} 人`].map((x,i)=>`${i+1}. ${esc(x)}`).join('<br>');
+    h+=`<tr class="vr gs"><td class="cm" rowspan="3">${esc(c.name)}<div class="note">選 ${r.N} 名${c.cap?'':'・不計上限'}</div></td><td class="lab">票數</td>${TS.map(t=>cell(t.n,n=>`<td><input type="number" min="0" inputmode="numeric" data-xk="${c.id}|${esc(n)}" value="${r.v[n]||''}" aria-label="${esc(c.name)} ${esc(n)} 票數"></td>`)).join('')}<td rowspan="3" class="num">${r.el.size}${r.pendSeats?`＋${r.pendSeats}`:''}</td><td rowspan="3" class="jd ${fails.length||short?'n':r.pendSeats?'':'y'}">${jd}</td><td rowspan="3" class="it">${items}</td></tr>`;
+    h+=`<tr><td class="lab">排序</td>${TS.map(t=>cell(t.n,n=>{const i=r.list.indexOf(n);return`<td>${i<0?'':i+1}</td>`})).join('')}</tr>`;
+    h+=`<tr><td class="lab">結果</td>${TS.map(t=>cell(t.n,n=>r.el.has(n)?`<td class="V">V${r.fill.has(n)?'<div class="note">遞補</div>':r.lots.includes(n)?'<div class="note">抽中</div>':''}</td>`:r.tie.has(n)?'<td class="tie">抽籤</td>':r.dec.has(n)?'<td class="ex">放棄</td>':'<td></td>')).join('')}</tr>`;
+  });
+  h+=`<tr class="gs"><td class="cm" colspan="2">擔任委員總數（不含不計上限者）</td>${TS.map(t=>`<td class="${(capN[t.n]||0)>S.max?'over':''}">${capN[t.n]||0}</td>`).join('')}${(o=>o.length?`<td colspan="3" class="jd n">${o.map(esc).join('、')} 擔任委員會總數超過 ${S.max} 個</td>`:`<td colspan="3" class="it">每位老師擔任委員會總數不超過 ${S.max} 個</td>`)(TS.map(t=>t.n).filter(n=>(capN[n]||0)>S.max))}</tr>`;
+  h+=`<tr><td class="cm" colspan="2">判定結果</td>${TS.map(t=>(capN[t.n]||0)>S.max?`<td class="over">超過${S.max}項</td>`:'<td></td>').join('')}<td colspan="3"></td></tr></tbody>`;
+  $('#xlt').innerHTML=h;
+  stickXl();
+  if(key){const el=document.querySelector(`#xlt [data-xk="${CSS.escape(key)}"]`);if(el){el.focus();el.select?.()}}
+}
+$('#xlt').onchange=e=>{const i=e.target.closest('input[data-xk]');if(!i)return;const[c,t]=i.dataset.xk.split('|');setVote(c,t,+i.value);S.sample=false;save();setTimeout(render,0)};
+function render(){$('#sampleNote').hidden=!S.sample;renderRes();renderVote();renderXl();renderRule();renderSet()}
+
+function go(t){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);if(t==='xl')stickXl();try{localStorage.setItem(KEY+'-tab',t)}catch(e){}}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)};
+
+$('#conf').onclick=$('#cards').onclick=e=>{const z=e.target.closest('button[data-lotclr]');if(z){delete S.lots[z.dataset.lotclr];save();return render()}const l=e.target.closest('button[data-lot]');if(l)return toggleLot(l.dataset.lot,l.dataset.c);const b=e.target.closest('button[data-t]');if(b)toggleDec(b.dataset.t,b.dataset.c)};
+$('#cpick').onclick=e=>{const b=e.target.closest('button');if(b){cur=b.dataset.id;renderVote()}};
+$('#tally').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=+b.dataset.d;addVote(cur,b.dataset.t,d);if(d>0)undo.push({c:cur,ts:[b.dataset.t]});changed()};
+$('#tally').onchange=e=>{const i=e.target.closest('input[data-t]');if(i){setVote(cur,i.dataset.t,+i.value);changed()}};
+$('#undo').onclick=()=>{const u=undo.pop();if(u){u.ts.forEach(t=>addVote(u.c,t,-1));changed()}};
+
+$('#max').onchange=e=>{S.max=Math.max(1,+e.target.value||3);changed()};
+const rc=e=>S.committees.find(x=>x.id===e.target.closest('.rc')?.dataset.id);
+$('#rlist').onchange=e=>{const c=rc(e);if(!c)return;const f=e.target.dataset.f,rr=e.target.dataset.r;
+  if(f==='name')c.name=e.target.value.trim()||c.name;
+  if(f==='total')c.total=Math.max(1,+e.target.value||1);
+  if(f==='incl'||f==='cap'||f==='inclEx')c[f]=e.target.checked;
+  if(f==='addex'&&e.target.value){c.ex.push(e.target.value)}
+  if(rr){const r=c.rules[+e.target.closest('.cond').dataset.i];if(rr==='n')r.n=Math.max(0,+e.target.value||0);else{r[rr]=e.target.value;if(rr==='a')r.v=r.a==='name'?(S.teachers[0]?.n||''):VALS[r.a][0]}}
+  changed()};
+$('#rlist').onclick=e=>{const c=rc(e);if(!c)return;const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rmex){c.ex=c.ex.filter(n=>n!==b.dataset.rmex);return changed()}
+  if(b.dataset.addr){c.rules.push({k:'min',a:'camp',v:'陽明',n:1});return changed()}
+  if(b.dataset.rmr!=null){c.rules.splice(+b.dataset.rmr,1);return changed()}
+  if(b.dataset.del)ask('刪除委員會？',`「${c.name}」和它的票數都會被刪除。`,'刪除').then(y=>{if(!y)return;
+    S.committees=S.committees.filter(x=>x!==c);delete S.votes[c.id];delete S.lots[c.id];S.declined=S.declined.filter(d=>d.c!==c.id);changed()})};
+$('#reset115').onclick=async()=>{if(!await ask('回復 115 年設定？','各委員會的名額、當然委員、條件會恢復成 115 年的設定。名單和票數不會變。','回復'))return;
+  const s=sample();S.max=s.max;S.committees=s.committees;const ids=new Set(s.committees.map(c=>c.id));
+  S.declined=S.declined.filter(d=>ids.has(d.c));Object.keys(S.lots).forEach(k=>{if(!ids.has(k))delete S.lots[k]});
+  changed()};
+$('#addC').onclick=()=>{const id='c'+Date.now().toString(36);S.committees.push({id,name:'新委員會',total:3,incl:true,inclEx:false,cap:true,ex:[],rules:[]});cur=id;changed();const ins=document.querySelectorAll('#rlist .rh input');ins[ins.length-1]?.select()};
+
+function rename(a,b){S.committees.forEach(c=>{c.ex=c.ex.map(n=>n===a?b:n);const v=S.votes[c.id];if(v&&a in v){v[b]=(v[b]||0)+v[a];delete v[a]}if(S.lots[c.id])S.lots[c.id]=S.lots[c.id].map(n=>n===a?b:n)});S.declined.forEach(d=>{if(d.t===a)d.t=b})}
+$('#tbody').onchange=e=>{const tr=e.target.closest('tr');if(!tr)return;const t=S.teachers[+tr.dataset.i],f=e.target.dataset.f;
+  if(f==='n'){const nn=e.target.value.trim();if(nn&&nn!==t.n&&!S.teachers.some(x=>x.n===nn)){rename(t.n,nn);t.n=nn}}
+  else if(f==='adm')t.adm=e.target.checked;else t[f]=e.target.value;changed()};
+$('#tbody').onclick=e=>{const b=e.target.closest('button[data-delt]');if(!b)return;const i=+b.dataset.delt,t=S.teachers[i];
+  ask('刪除老師？',`「${t.n}」和他在各委員會的票數都會被刪除。`,'刪除').then(y=>{if(!y)return;
+  S.teachers.splice(i,1);S.committees.forEach(c=>{c.ex=c.ex.filter(n=>n!==t.n);if(S.votes[c.id])delete S.votes[c.id][t.n]});S.declined=S.declined.filter(d=>d.t!==t.n);changed()})};
+$('#addT').onclick=()=>{let k=1;while(S.teachers.some(t=>t.n==='新老師'+k))k++;S.teachers.push({n:'新老師'+k,camp:'交大',rank:'副教授',adm:false});changed();const ins=document.querySelectorAll('#tbody input[data-f=n]');ins[ins.length-1]?.select()};
+$('#bulkGo').onclick=()=>{let a=0,u=0;$('#bulk').value.split('\n').map(l=>l.trim().split(/[\s,，、]+/).filter(Boolean)).filter(p=>p.length).forEach(p=>{
+  const n=p[0],camp=p.find(x=>CAMPS.includes(x)),rank=p.find(x=>RANKS.includes(x)),adm=p.some(x=>/行政/.test(x));
+  let t=S.teachers.find(x=>x.n===n);if(!t){t={n,camp:'交大',rank:'副教授',adm:false};S.teachers.push(t);a++}else u++;
+  if(camp)t.camp=camp;if(rank)t.rank=rank;t.adm=adm});$('#bmsg').textContent=`新增 ${a} 位，更新 ${u} 位`;$('#bulk').value='';changed()};
+$('#loadS').onclick=async()=>{if(!await ask('載入 115 年名單＋測試票數？','目前的名單、規則、票數都會被取代。','載入'))return;S=sample();cur=S.committees[0].id;undo=[];save();render();go('res')};
+$('#clrV').onclick=async()=>{if(!await ask('清除所有票數？','所有委員會的票數、抽籤和放棄紀錄都會清除。名單和規則會保留。','清除票數'))return;
+  S.votes={};S.declined=[];S.lots={};undo=[];changed()};
+$('#clr').onclick=async()=>{if(!await ask('清除全部資料？','名單、規則、票數全部清除，無法復原。','全部清除'))return;
+  S={v:2,max:3,sample:false,teachers:[],committees:[],votes:{},declined:[],lots:{}};undo=[];save();render()};
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+async function saveFile(filename,blob){
+  if(window.claude&&claude.use){const dl=await claude.use('downloads');if(!dl)throw{code:'unavailable'};return dl.save({filename,data:blob})}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return{status:'saved'}}
+$('#expX').onclick=async()=>{const m=$('#expMsg');m.textContent='準備中…';
+  try{await loadXLSX()}catch(e){m.textContent='無法載入匯出工具，請確認網路連線';return}
+  const{R,by,capN}=compute(),TS=S.teachers,X=XLSX.utils;
+  const d=new Date(),p2=n=>String(n).padStart(2,'0'),ds=`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`,ts=`${ds} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const st=(r,n)=>r.el.has(n)?(r.fill.has(n)?'當選（遞補）':r.lots.includes(n)?'當選（抽中）':r.guard.has(n)?'當選（保障名額）':'當選'):r.tie.has(n)?'待抽籤':r.dec.has(n)?'放棄':(w=>w&&w!=='full'?(w[0]==='讓'?'保障順延':w):'')(r.why[n]);
+  const s1=[['委員會','當然委員','當選委員','總數']];
+  R.forEach(r=>s1.push([r.c.name,r.c.ex.join('、'),[...r.el].join('、'),r.c.ex.length+r.el.size]));
+  const s2=[['委員會',...TS.map(t=>t.n)],['校區',...TS.map(t=>t.camp)],['職級',...TS.map(t=>t.rank)]];
+  R.forEach(r=>s2.push([r.c.name,...TS.map(t=>r.c.ex.includes(t.n)?'當然委員':!elig(r.c,t.n)?'不具資格':(r.v[t.n]||0))]));
+  const exBy={};S.committees.forEach(c=>c.ex.forEach(n=>(exBy[n]=exBy[n]||[]).push(c)));
+  const s4=[['老師','校區','職級','擔任委員會','當然委員','計入項數']];
+  TS.filter(t=>by[t.n]||exBy[t.n]).forEach(t=>s4.push([t.n,t.camp,t.rank,(by[t.n]||[]).map(c=>c.name+(c.cap?'':'（不計）')).join('、'),(exBy[t.n]||[]).map(c=>c.name).join('、'),capN[t.n]||0]));
+  const wb=X.book_new(),add=(rows,name,cols)=>{const ws=X.aoa_to_sheet(rows);ws['!cols']=cols.map(w=>({wch:w}));X.book_append_sheet(wb,ws,name)};
+  add(s1,'最終結果',[34,16,40,7]);add(s2,'得票數',[34,...TS.map(()=>9)]);add(s4,'依老師',[10,8,10,60,40,9]);
+  const blob=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  try{await saveFile(`委員會選舉結果_${ds}.xlsx`,blob);m.textContent='已匯出'}catch(e){m.textContent=e&&e.code==='declined'?'已取消':'這裡無法下載，請用 GitHub 上的網址開啟再匯出'}};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const{R,by,capN}=compute();const k=b.dataset.copy;let txt;
+  if(k==='c')txt=R.map(r=>`${r.c.name}：${[...r.c.ex.map(n=>n+'(當然)'),...r.el].join('、')||'—'}${r.tie.size?`；待抽籤：${[...r.tie].join('、')}`:''}`).join('\n');
+  else{const exBy={};S.committees.forEach(c=>c.ex.forEach(n=>(exBy[n]=exBy[n]||[]).push(c)));
+    txt=S.teachers.map(t=>t.n).filter(n=>by[n]||exBy[n]).map(n=>`${n}：${[...(by[n]||[]).map(c=>c.name+(c.cap?'':'(不計)')),...(exBy[n]||[]).map(c=>c.name+'(當然)')].join('、')}（計 ${capN[n]||0} 項）`).join('\n')}
+  const m=$('#msg-'+k);try{await navigator.clipboard.writeText(txt);m.textContent='已複製'}catch(err){m.textContent='無法複製'}});
+
+const okCode=v=>/^[A-Z0-9]{6}$/.test(v);
+$('#room').onclick=()=>{$('#rMsg').textContent='';roomUI(ON?undefined:undefined);if(ON)roomUI('on');$('#rdlg').showModal()};
+$('#rClose').onclick=()=>$('#rdlg').close();
+async function doJoin(create){let v=$('#rCode').value.trim().toUpperCase();
+  if(create&&!v){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';v=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>A[x%A.length]).join('');$('#rCode').value=v}
+  if(!okCode(v)){$('#rMsg').textContent='代碼要剛好 6 碼英文字母或數字';return}
+  if(create&&!await ask('用目前資料建立新場次？',`會把這台裝置目前的名單、規則、票數上傳成場次「${v}」。其他人輸入這個代碼就能加入。`,'建立'))return $('#rdlg').showModal();
+  $('#rMsg').textContent='連線中…';
+  try{await join(v,create);$('#rMsg').textContent='';$('#rdlg').close()}catch(e){$('#rMsg').textContent=typeof e==='string'?e:'無法連線，請確認網路後再試';if(typeof e!=='string')console.error(e)}}
+$('#rJoin').onclick=()=>doJoin(false);$('#rNew').onclick=()=>doJoin(true);
+$('#rCode').onkeydown=e=>{if(e.key==='Enter')doJoin(false)};
+$('#rLeave').onclick=async()=>{$('#rdlg').close();if(await ask('離開場次？','回到這台裝置自己的單機資料。雲端的資料不會被刪除，之後輸入代碼可以再加入。','離開'))leave()};
+function proj(on){document.body.classList.toggle('proj',on);if(on){go('res');try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}}else if(document.fullscreenElement)document.exitFullscreen?.()}
+$('#projB').onclick=()=>proj(true);$('#projX').onclick=()=>proj(false);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('proj'))proj(false)});
+
+load();render();roomUI();
+let t0='res';try{t0=localStorage.getItem(KEY+'-tab')||'res'}catch(e){}if(!document.getElementById(t0))t0='res';go(t0);
+if(location.hash==='#proj')proj(true);
+{let rc=null;try{rc=localStorage.getItem(KEY+'-room')}catch(e){}if(rc&&FIREBASE_CONFIG)join(rc,false).catch(e=>{console.error(e);try{localStorage.removeItem(KEY+'-room')}catch(_){}roomUI()})}
+}
+</script>
+</body>
+</html>
