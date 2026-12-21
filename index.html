@@ -43,6 +43,8 @@ h2{font-size:20px;margin:22px 0 10px}
 .roomb.on i,.roomb.off i,.roomb.err i,.roomb.wait i{display:block}
 #rdlg{width:min(420px,calc(100vw - 32px))}
 #rdlg [hidden]{display:none!important}
+.dh{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.dh h3{margin:0 0 8px}
+.xb{width:40px;min-height:40px;padding:0;border:0;background:transparent;font-size:20px;color:var(--mut);margin:-8px -10px 0 0}.xb:hover{color:var(--ink);background:var(--card)}
 .pin{width:100%;font-size:30px;letter-spacing:.5em;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:10px 0 10px .5em}
 .pinrow{display:flex;gap:8px;margin-bottom:6px}.pinrow .pin{flex:1}.pinrow button{flex:none}
 .pinbig{display:block;font-size:40px;letter-spacing:.3em;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -98,6 +100,17 @@ body.proj .card h3{font-size:22px}body.proj .row{font-size:19px;grid-template-co
 .act-lot{color:var(--amb);border:2px dashed var(--amb);background:var(--bg)}
 .tq{margin-top:4px}
 .exp{background:var(--card);border-radius:14px;padding:6px 18px 16px;margin-top:26px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px}.exp h2{margin:14px 0 4px}.exp p{margin:0}
+.legend{margin-top:14px;background:var(--card);border-radius:12px;padding:0 14px}
+.legend summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--mut)}
+.legend[open] summary{color:var(--ink)}
+.legend dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;margin:4px 0 14px;align-items:center}
+.legend dt{display:flex;align-items:center;gap:6px;justify-content:flex-start;white-space:nowrap}
+.legend dd{margin:0;font-size:15px}
+.legend .n b{margin-left:0}.legend .el b{background:light-dark(#ffe680,#5c4b0e);font-weight:700}
+.lg-box{display:inline-block;width:56px;height:30px;border-radius:8px;background:var(--bg)}
+.lg-box.bad{background:var(--redbg);box-shadow:inset 0 0 0 2px var(--red)}.lg-box.wait{box-shadow:inset 0 0 0 2px var(--amb)}
+body.proj .legend{display:none}
+@media(max-width:600px){.legend dl{grid-template-columns:minmax(0,1fr)}.legend dd{margin:-6px 0 6px;color:var(--mut)}}
 .lotd{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:17px}.lotd button{min-height:36px;font-size:14px}
 #who td:first-child,#who+thead th:first-child{white-space:nowrap;width:1%}
 .chk{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 6px}
@@ -142,6 +155,24 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 </style>
 <section id="res" hidden>
   <div id="conf"></div>
+  <details class="legend"><summary>標籤說明</summary>
+    <dl>
+      <dt><span class="n el"><b>王志全</b></span></dt><dd>黃底姓名：這個委員會的當選人。</dd>
+      <dt><span class="tag t-ex">當然</span></dt><dd>當然委員，不用投票，也不算進每人 3 項的上限。</dd>
+      <dt><span class="tag t-fill">遞補</span></dt><dd>原本排在名額外，因為前面有人放棄，才補上當選。</dd>
+      <dt><span class="tag t-g">保障名額</span></dt><dd>為了符合「至少」條件（例如陽明校區至少 1 名），名額保留給他而當選；他的票數可能比旁邊沒選上的人少。</dd>
+      <dt><span class="tag t-off">保障順延</span></dt><dd>票數排在名額內，但最後的名額要保留給符合「至少」條件的人，所以往後順延、沒有當選。</dd>
+      <dt><span class="tag t-off">副教授已滿</span></dt><dd>再選他就會超過「至多」條件（例如副教授至多 2 名），所以跳過。文字會依條件不同而改變。</dd>
+      <dt><span class="tag t-tie">待抽籤</span></dt><dd>同票爭最後的名額，需要現場抽籤；抽完前不算當選。</dd>
+      <dt><span class="tag t-lot">抽中</span></dt><dd>經現場抽籤抽中而當選。</dd>
+      <dt><span class="tag t-off">已滿 3 項</span></dt><dd>同票時，這位老師已經擔任滿 3 項，所以不參加抽籤。</dd>
+      <dt><span class="tag t-over">超額</span></dt><dd>這位老師當選超過 3 個委員會（不含教評會），需要詢問他要放棄哪一個。</dd>
+      <dt><span class="dec"><span class="n"><b>陳忠強</b></span></span> <span class="tag t-off">放棄</span></dt><dd>已經放棄這個委員會，姓名劃刪除線；名額由下一順位遞補。按「恢復」可以取消放棄。</dd>
+      <dt><span class="ie"><span class="n"><b>詹益欣</b></span></span> <span class="tag t-off">不具資格</span></dt><dd>有人投給他，但他不符合這個委員會的資格（例如兼行政職務、非交大校區），不列入排名。</dd>
+      <dt><span class="lg-box bad"></span></dt><dd>卡片紅底紅框：條件沒達到，或名額沒有選滿，需要現場討論。</dd>
+      <dt><span class="lg-box wait"></span></dt><dd>卡片黃框：還有名額待抽籤。</dd>
+    </dl>
+  </details>
   <div class="cards" id="cards"></div>
   <div class="hh"><h2>當選名單（依委員會）</h2><button data-copy="c">複製</button><span class="note" id="msg-c"></span></div>
   <table class="lt"><thead><tr><th>委員會</th><th>當選</th></tr></thead><tbody id="byc"></tbody></table>
@@ -272,7 +303,6 @@ textarea{width:100%;min-height:110px}
   </div>
   <div class="box">
     <h2>整份資料</h2>
-    <p class="note">資料只存在這台裝置的這個瀏覽器裡。</p>
     <div class="bar2"><button id="loadS">載入 115 年名單＋測試票數</button><button id="clrV">只清除票數</button><button class="danger" id="clr">清除全部</button></div>
   </div>
 </section>
@@ -292,12 +322,12 @@ dialog.dl .warnb{background:var(--red);border-color:var(--red);color:#fff;font-w
 <div class="bar2"><button class="pri wide" id="rJoin">加入</button></div>
 <p class="note" style="margin:14px 0 0">還沒有密碼？<button class="lnk" id="toNew">建立新的共同編輯</button></p></div>
 <div id="vNew" hidden><h3>建立共同編輯</h3>
-<p>設定一組 6 位數密碼，其他裝置輸入同一組就能加入。這台裝置目前的名單、規則、票數會一起帶進去。</p>
+<p>設定一組 6 位數密碼，其他裝置輸入同一組就能加入共同編輯。</p>
 <div class="pinrow"><input id="nCode" class="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="新的 6 位數密碼"><button id="rRand">隨機產生</button></div>
 <div class="bar2"><button id="toJoin">返回</button><button class="pri" id="rNew">建立</button></div></div>
-<div id="vOn" hidden><h3>共同編輯中</h3><p>密碼</p><b id="rCur" class="pinbig"></b>
+<div id="vOn" hidden><div class="dh"><h3>共同編輯中</h3><button class="xb" id="rClose" aria-label="關閉">✕</button></div><p>密碼</p><b id="rCur" class="pinbig"></b>
 <p class="note" style="margin-top:10px">把這組密碼給要一起計票的同仁。</p>
-<div class="bar2"><button id="rLeave">離開共同編輯</button><button class="pri" id="rClose">關閉</button></div></div>
+<div class="bar2" style="justify-content:flex-start"><button id="rLeave">結束共同編輯</button></div></div>
 <p id="rMsg"></p>
 <div class="bar2" id="vSkip" style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px"><button class="lnk" id="rSkip">先不用，只在這台裝置使用</button></div>
 <p class="note" id="skipNote" style="margin:4px 0 0;text-align:right">資料只會存在這個瀏覽器</p>
@@ -321,7 +351,7 @@ function sample(){
   const tr=[['廖威彰','交大','教授'],['林昭光','陽明','教授'],['王志全','交大','教授'],['黃杉楹','交大','副教授'],['巫慧萍','交大','副教授'],['藍于青','陽明','副教授'],['詹益欣','交大','副教授',1],['張振興','交大','副教授'],['陳忠強','交大','副教授'],['鄭智仁','交大','副教授'],['游鳳芸','交大','副教授',1],['陳厚諭','陽明','副教授',1],['李建毅','交大','助理教授'],['魏豐閔','陽明','助理教授',1],['伍啟萌','交大','講師'],['黃中興','陽明','講師'],['江竹偉','交大','助理教授',1],['何胤樓','交大','講師',1]];
   const R=(k,a,v,n)=>({k,a,v,n:n||1});
   const C=[
-    ['體育教育中心教師評審委員會',6,['游鳳芸'],[R('only','rank','副教授以上'),R('min','camp','交大'),R('min','camp','陽明'),R('max','rank','副教授',2)],false],
+    ['體育教育中心教師評審委員會',6,['游鳳芸'],[R('min','camp','交大'),R('min','camp','陽明'),R('only','rank','副教授以上'),R('max','rank','副教授',2)],false],
     ['體育教育中心課程委員會',4,['游鳳芸','陳厚諭'],[R('min','camp','交大'),R('min','camp','陽明')]],
     ['運動代表隊評選委員會',5,['游鳳芸','陳厚諭'],[]],
     ['教練評選委員會',3,['游鳳芸'],[]],
@@ -634,7 +664,7 @@ async function doJoin(create){const v=(create?$('#nCode'):$('#rCode')).value.tri
   try{await join(v,create);$('#rdlg').close()}catch(e){$('#rMsg').textContent=typeof e==='string'?e:'無法連線，請確認網路後再試';if(typeof e!=='string')console.error(e)}}
 $('#rJoin').onclick=()=>doJoin(false);$('#rNew').onclick=()=>doJoin(true);
 $('#rCode').onkeydown=e=>{if(e.key==='Enter')doJoin(false)};$('#nCode').onkeydown=e=>{if(e.key==='Enter')doJoin(true)};
-$('#rLeave').onclick=async()=>{$('#rdlg').close();if(await ask('離開共同編輯？','這台裝置會回到自己的資料。共同編輯的資料不會被刪除，之後輸入密碼可以再加入。','離開'))leave();else openRoom()};
+$('#rLeave').onclick=async()=>{$('#rdlg').close();if(await ask('結束共同編輯？','這台裝置會回到自己的資料。共同編輯的資料不會被刪除，之後輸入密碼可以再加入。','結束'))leave();else openRoom()};
 function proj(on){document.body.classList.toggle('proj',on);if(on){go('res');try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}}else if(document.fullscreenElement)document.exitFullscreen?.()}
 $('#projB').onclick=()=>proj(true);$('#projX').onclick=()=>proj(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('proj'))proj(false)});
