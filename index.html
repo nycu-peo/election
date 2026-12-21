@@ -39,7 +39,16 @@ nav b{display:inline-block;min-width:20px;font-size:12px;line-height:20px;border
 section[hidden],nav b[hidden]{display:none}
 h2{font-size:20px;margin:22px 0 10px}
 .roomb{min-height:38px;font-size:14px;display:inline-flex;align-items:center;gap:6px;font-weight:700}
-.roomb i{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.roomb i{width:9px;height:9px;border-radius:50%;background:var(--mut);display:none}
+.roomb.on i,.roomb.off i,.roomb.err i,.roomb.wait i{display:block}
+#rdlg{width:min(420px,calc(100vw - 32px))}
+#rdlg [hidden]{display:none!important}
+.pin{width:100%;font-size:30px;letter-spacing:.5em;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:10px 0 10px .5em}
+.pinrow{display:flex;gap:8px;margin-bottom:6px}.pinrow .pin{flex:1}.pinrow button{flex:none}
+.pinbig{display:block;font-size:40px;letter-spacing:.3em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.wide{width:100%;min-height:48px;font-size:17px;margin-top:10px}
+.lnk{border:0;background:none;color:var(--blue);padding:0 4px;min-height:36px;text-decoration:underline;font-weight:500}
+#rMsg{color:var(--red);margin:10px 0 0;min-height:1.4em}
 .roomb.on i{background:var(--grn)}.roomb.off i{background:var(--amb)}.roomb.err i{background:var(--red)}
 body.proj header,body.proj nav,body.proj .hh,body.proj .lt,body.proj .exp,body.proj .mini,body.proj .rd{display:none!important}
 body.proj .wrap{max-width:none;padding:16px 2vw}
@@ -49,7 +58,7 @@ body.proj .card h3{font-size:22px}body.proj .row{font-size:19px;grid-template-co
 #projX{display:none;position:fixed;right:12px;top:12px;z-index:20;opacity:.5}body.proj #projX{display:block}#projX:hover{opacity:1}
 </style>
 <div class="wrap">
-<header><h1>委員會選舉</h1><span class="note" id="sampleNote">目前是 115 年名單＋測試票數</span><button id="room" class="roomb"><i></i><span>單機模式</span></button><button id="projB" class="roomb">投影</button></header>
+<header><h1>委員會選舉</h1><span class="note" id="sampleNote">目前是 115 年名單＋測試票數</span><button id="room" class="roomb"><i></i><span>開啟共同編輯</span></button><button id="projB" class="roomb">投影</button></header>
 <nav role="tablist">
   <button role="tab" data-tab="vote">計票</button>
   <button role="tab" data-tab="res">結果<b id="pend" hidden></b></button>
@@ -276,13 +285,23 @@ dialog.dl p{margin:0 0 18px;color:var(--mut)}
 dialog.dl .bar2{justify-content:flex-end}
 dialog.dl .warnb{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 </style>
-<dialog id="rdlg" class="dl" aria-labelledby="rT"><h3 id="rT">雲端同步</h3>
-<p id="rInfo">多台手機、電腦輸入同一個場次代碼，就會看到同一份資料、即時同步。</p>
-<div id="rOff"><input id="rCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="場次代碼（6 碼英數字）" maxlength="6" style="width:100%;margin-bottom:10px">
-<div class="bar2" style="justify-content:flex-start"><button class="pri" id="rJoin">加入場次</button><button id="rNew">用目前資料建立新場次</button></div></div>
-<div id="rOn" hidden><p>目前場次：<b id="rCur" style="font-size:22px;letter-spacing:.08em;color:var(--ink)"></b></p><div class="bar2" style="justify-content:flex-start"><button id="rLeave">離開，回到單機模式</button></div></div>
-<p id="rMsg" style="color:var(--red);margin:10px 0 0;min-height:1.4em"></p>
-<div class="bar2"><button id="rClose">關閉</button></div></dialog>
+<dialog id="rdlg" class="dl" aria-labelledby="rT">
+<div id="vJoin"><h3 id="rT">要和其他裝置共同編輯嗎？</h3>
+<p>輸入 6 位數密碼，就能和其他手機、電腦看到同一份資料，即時同步。</p>
+<input id="rCode" class="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="6 位數密碼">
+<div class="bar2"><button class="pri wide" id="rJoin">加入</button></div>
+<p class="note" style="margin:14px 0 0">還沒有密碼？<button class="lnk" id="toNew">建立新的共同編輯</button></p></div>
+<div id="vNew" hidden><h3>建立共同編輯</h3>
+<p>設定一組 6 位數密碼，其他裝置輸入同一組就能加入。這台裝置目前的名單、規則、票數會一起帶進去。</p>
+<div class="pinrow"><input id="nCode" class="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="新的 6 位數密碼"><button id="rRand">隨機產生</button></div>
+<div class="bar2"><button id="toJoin">返回</button><button class="pri" id="rNew">建立</button></div></div>
+<div id="vOn" hidden><h3>共同編輯中</h3><p>密碼</p><b id="rCur" class="pinbig"></b>
+<p class="note" style="margin-top:10px">把這組密碼給要一起計票的同仁。</p>
+<div class="bar2"><button id="rLeave">離開共同編輯</button><button class="pri" id="rClose">關閉</button></div></div>
+<p id="rMsg"></p>
+<div class="bar2" id="vSkip" style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px"><button class="lnk" id="rSkip">先不用，只在這台裝置使用</button></div>
+<p class="note" id="skipNote" style="margin:4px 0 0;text-align:right">資料只會存在這個瀏覽器</p>
+</dialog>
 <button id="projX" aria-label="離開投影">離開投影 ✕</button>
 <dialog id="dlg" class="dl" aria-labelledby="dlgT"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="bar2"><button id="dlgN">取消</button><button id="dlgY" class="warnb"></button></div></dialog>
 
@@ -348,17 +367,18 @@ function sync(){if(!ON||!ON.ready)return;
     if(Object.keys(u).length){remoteVotes[c]={...b,...u};ON.ref.collection('votes').doc(c).set({n:u},{merge:true}).catch(netErr)}})}
 function loadJS(src){return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
 async function loadFB(){if(window.firebase&&firebase.firestore)return;await loadJS(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);await loadJS(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore-compat.js`)}
-function roomUI(st){const b=$('#room');b.className='roomb'+(ON?' '+(st||'on'):'');
-  b.querySelector('span').textContent=!ON?'單機模式':st==='err'?`場次 ${ON.code}・連線錯誤`:st==='off'?`場次 ${ON.code}・離線中`:st==='wait'?`場次 ${ON.code}・連線中…`:`場次 ${ON.code}`;
-  $('#rOff').hidden=!!ON;$('#rOn').hidden=!ON;if(ON)$('#rCur').textContent=ON.code;
-  if(!FIREBASE_CONFIG){$('#rInfo').textContent='尚未設定雲端資料庫：需要在 index.html 填入 Firebase 設定（見使用說明）。';$('#rJoin').disabled=$('#rNew').disabled=true}}
+function roomUI(st){const b=$('#room');b.hidden=!FIREBASE_CONFIG;b.className='roomb'+(ON?' '+(st||'on'):'');
+  b.querySelector('span').textContent=!ON?'開啟共同編輯':st==='err'?'共同編輯・連線錯誤':st==='off'?'共同編輯・離線中':st==='wait'?'共同編輯・連線中…':'共同編輯中';
+  if(ON)$('#rCur').textContent=ON.code}
+function rView(v){['vJoin','vNew','vOn'].forEach(x=>$('#'+x).hidden=x!==v);$('#vSkip').hidden=$('#skipNote').hidden=v==='vOn';$('#rMsg').textContent=''}
+function openRoom(){rView(ON?'vOn':'vJoin');if(!$('#rdlg').open)$('#rdlg').showModal();if(!ON)setTimeout(()=>$('#rCode').focus(),50)}
 function leave(keep){if(ON){ON.u1&&ON.u1();ON.u2&&ON.u2()}ON=null;remoteJS='';remoteVotes={};if(!keep){try{localStorage.removeItem(KEY+'-room')}catch(e){}S=null;load();undo=[];render()}roomUI()}
 async function join(code,create){
   if(!FIREBASE_CONFIG)throw'尚未設定雲端資料庫';
   await loadFB();if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
   const ref=firebase.firestore().collection('elections').doc(code),snap=await ref.get();
-  if(create&&snap.exists)throw'這個代碼已經有人使用，請換一個';
-  if(!create&&!snap.exists)throw'找不到這個場次，請確認代碼';
+  if(create&&snap.exists)throw'這組密碼已經有人使用，請換一組';
+  if(!create&&!snap.exists)throw'密碼不對，找不到這個共同編輯';
   leave(true);
   if(create){S.sample=false;remoteJS=JSON.stringify(stateOf());remoteVotes=JSON.parse(JSON.stringify(S.votes));
     await ref.set({json:remoteJS,at:firebase.firestore.FieldValue.serverTimestamp()});
@@ -602,18 +622,19 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const{R,
     txt=S.teachers.map(t=>t.n).filter(n=>by[n]||exBy[n]).map(n=>`${n}：${[...(by[n]||[]).map(c=>c.name+(c.cap?'':'(不計)')),...(exBy[n]||[]).map(c=>c.name+'(當然)')].join('、')}（計 ${capN[n]||0} 項）`).join('\n')}
   const m=$('#msg-'+k);try{await navigator.clipboard.writeText(txt);m.textContent='已複製'}catch(err){m.textContent='無法複製'}});
 
-const okCode=v=>/^[A-Z0-9]{6}$/.test(v);
-$('#room').onclick=()=>{$('#rMsg').textContent='';roomUI(ON?undefined:undefined);if(ON)roomUI('on');$('#rdlg').showModal()};
-$('#rClose').onclick=()=>$('#rdlg').close();
-async function doJoin(create){let v=$('#rCode').value.trim().toUpperCase();
-  if(create&&!v){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';v=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>A[x%A.length]).join('');$('#rCode').value=v}
-  if(!okCode(v)){$('#rMsg').textContent='代碼要剛好 6 碼英文字母或數字';return}
-  if(create&&!await ask('用目前資料建立新場次？',`會把這台裝置目前的名單、規則、票數上傳成場次「${v}」。其他人輸入這個代碼就能加入。`,'建立'))return $('#rdlg').showModal();
+const okCode=v=>/^[0-9]{6}$/.test(v);
+$('#room').onclick=openRoom;
+$('#rClose').onclick=$('#rSkip').onclick=()=>$('#rdlg').close();
+$('#toNew').onclick=()=>{rView('vNew');$('#nCode').focus()};$('#toJoin').onclick=()=>rView('vJoin');
+$('#rRand').onclick=()=>{$('#nCode').value=String(crypto.getRandomValues(new Uint32Array(1))[0]%1e6).padStart(6,'0');$('#rMsg').textContent=''};
+document.querySelectorAll('.pin').forEach(x=>x.oninput=()=>{x.value=x.value.replace(/\D/g,'').slice(0,6)});
+async function doJoin(create){const v=(create?$('#nCode'):$('#rCode')).value.trim();
+  if(!okCode(v)){$('#rMsg').textContent='密碼要 6 位數字';return}
   $('#rMsg').textContent='連線中…';
-  try{await join(v,create);$('#rMsg').textContent='';$('#rdlg').close()}catch(e){$('#rMsg').textContent=typeof e==='string'?e:'無法連線，請確認網路後再試';if(typeof e!=='string')console.error(e)}}
+  try{await join(v,create);$('#rdlg').close()}catch(e){$('#rMsg').textContent=typeof e==='string'?e:'無法連線，請確認網路後再試';if(typeof e!=='string')console.error(e)}}
 $('#rJoin').onclick=()=>doJoin(false);$('#rNew').onclick=()=>doJoin(true);
-$('#rCode').onkeydown=e=>{if(e.key==='Enter')doJoin(false)};
-$('#rLeave').onclick=async()=>{$('#rdlg').close();if(await ask('離開場次？','回到這台裝置自己的單機資料。雲端的資料不會被刪除，之後輸入代碼可以再加入。','離開'))leave()};
+$('#rCode').onkeydown=e=>{if(e.key==='Enter')doJoin(false)};$('#nCode').onkeydown=e=>{if(e.key==='Enter')doJoin(true)};
+$('#rLeave').onclick=async()=>{$('#rdlg').close();if(await ask('離開共同編輯？','這台裝置會回到自己的資料。共同編輯的資料不會被刪除，之後輸入密碼可以再加入。','離開'))leave();else openRoom()};
 function proj(on){document.body.classList.toggle('proj',on);if(on){go('res');try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}}else if(document.fullscreenElement)document.exitFullscreen?.()}
 $('#projB').onclick=()=>proj(true);$('#projX').onclick=()=>proj(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('proj'))proj(false)});
@@ -621,7 +642,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 load();render();roomUI();
 let t0='res';try{t0=localStorage.getItem(KEY+'-tab')||'res'}catch(e){}if(!document.getElementById(t0))t0='res';go(t0);
 if(location.hash==='#proj')proj(true);
-{let rc=null;try{rc=localStorage.getItem(KEY+'-room')}catch(e){}if(rc&&FIREBASE_CONFIG)join(rc,false).catch(e=>{console.error(e);try{localStorage.removeItem(KEY+'-room')}catch(_){}roomUI()})}
+{let rc=null;try{rc=localStorage.getItem(KEY+'-room')}catch(e){}if(rc&&FIREBASE_CONFIG)join(rc,false).catch(e=>{console.error(e);try{localStorage.removeItem(KEY+'-room')}catch(_){}roomUI();openRoom()});else if(FIREBASE_CONFIG&&!window.claude)openRoom()}
 }
 </script>
 </body>
